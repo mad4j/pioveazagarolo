@@ -2,7 +2,7 @@
 
 Status: Draft
 
-Last-Updated: 2026-01-06
+Last-Updated: 2026-12-19
 
 Authors: Project maintainers
 
@@ -88,6 +88,7 @@ Optional file `data-precipitations.json` (actuals):
 - [UI-003]: Weather icons MUST map WMO weather codes via `getRainIconClass(code, isDay?)` and expose descriptive labels.
 - [UI-004]: The App version from `package.json` MUST be shown; minor format MAY collapse `X.Y.0` to `X.Y`.
 - [UI-005]: When a new SW is installed, an update button MUST appear (`#update-button`) and trigger `SKIP_WAITING` on click.
+- [UI-006]: At startup, the dashboard MUST participate in layout before its charts are initialized, but MUST remain invisible and non-interactive until the splash screen starts fading out.
 
 ## Theme and Dark Mode
 
@@ -187,7 +188,7 @@ Custom Chart.js Plugins (options objects):
 
 ## Service Worker Requirements
 
-- [SW-001]: Cache name MUST be versioned via constant `CACHE_NAME` in `service-worker.js`; bumping it MUST trigger a fresh install.
+- [SW-001]: Cache name MUST be versioned via constant `CACHE_NAME` in `service-worker.js` (currently `piove-a-zagarolo-cache-v39`); bumping it MUST trigger a fresh install.
 - [SW-002]: On install, the SW MUST pre‑cache the app shell (`urlsToCache`) including `data.json`, `data-precipitations.json`, fonts, and vendor JS/CSS.
 - Fetch strategy requirements:
   - [SW-003]: Navigations MUST use network‑first with cache fallback to `./` or `index.html`.

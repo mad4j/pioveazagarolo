@@ -46,7 +46,10 @@ function hideSplashScreen() {
     splashScreen.classList.add('fade-out');
     // Show dashboard content as splash begins to fade
     const dashboard = document.getElementById('dashboard-container');
-    if (dashboard) dashboard.hidden = false;
+    if (dashboard) {
+      dashboard.style.removeProperty('visibility');
+      dashboard.inert = false;
+    }
     
     setTimeout(() => {
       splashScreen.remove();
@@ -86,6 +89,14 @@ async function retrieveData() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Chart.js needs the dashboard in the layout before it becomes visible.
+  const dashboard = document.getElementById('dashboard-container');
+  if (dashboard) {
+    dashboard.style.visibility = 'hidden';
+    dashboard.inert = true;
+    dashboard.hidden = false;
+  }
+
   // Load version info for splash screen
   loadSplashVersion();
   

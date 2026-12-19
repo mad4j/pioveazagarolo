@@ -1,5 +1,5 @@
 // Incrementare CACHE_NAME per forzare l'installazione di un nuovo Service Worker
-const CACHE_NAME = "piove-a-zagarolo-cache-v38";
+const CACHE_NAME = "piove-a-zagarolo-cache-v39";
 const urlsToCache = [
   "./",
   "./index.html",
