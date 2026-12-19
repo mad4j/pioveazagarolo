@@ -1,7 +1,7 @@
 {
   "latitude": 41.888996,
   "longitude": 12.828866,
-  "generationtime_ms": 2035.9163284301758,
+  "generationtime_ms": 0.7866621017456055,
   "utc_offset_seconds": 3600,
   "timezone": "Europe/Rome",
   "timezone_abbreviation": "GMT+1",
@@ -21,18 +21,18 @@
     "wind_direction_10m": "°"
   },
   "current": {
-    "time": "2026-12-19T08:00",
+    "time": "2026-12-19T10:00",
     "interval": 900,
-    "temperature_2m": 11.9,
-    "rain": 0.10,
-    "weather_code": 61,
-    "pressure_msl": 1011.9,
-    "precipitation": 0.18,
-    "relative_humidity_2m": 86,
+    "temperature_2m": 12.7,
+    "rain": 0.00,
+    "weather_code": 80,
+    "pressure_msl": 1012.9,
+    "precipitation": 0.25,
+    "relative_humidity_2m": 85,
     "is_day": 1,
-    "apparent_temperature": 10.3,
-    "wind_speed_10m": 10.2,
-    "wind_direction_10m": 203
+    "apparent_temperature": 11.2,
+    "wind_speed_10m": 10.9,
+    "wind_direction_10m": 189
   },
   "hourly_units": {
     "time": "iso8601",
@@ -1215,11 +1215,11 @@
       70
     ]
   },
-  "last_update": "2026-12-19 08:08",
+  "last_update": "2026-12-19 10:08",
   "air_quality": {
     "latitude": 41.8,
     "longitude": 12.799999,
-    "generationtime_ms": 0.27358531951904297,
+    "generationtime_ms": 0.3249645233154297,
     "utc_offset_seconds": 3600,
     "timezone": "Europe/Rome",
     "timezone_abbreviation": "GMT+1",
@@ -1230,9 +1230,9 @@
       "european_aqi": "EAQI"
     },
     "current": {
-      "time": "2026-12-19T08:00",
+      "time": "2026-12-19T10:00",
       "interval": 3600,
-      "european_aqi": 27
+      "european_aqi": 26
     },
     "hourly_units": {
       "time": "iso8601",
