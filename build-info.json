@@ -1,7 +1,7 @@
 {
-  "version": "1.11.4",
-  "buildTimestamp": "2026-12-19T08:08:59.977Z",
-  "gitCommit": "5b173d7b31dd403d36ee8e8a8fbe00ddd0604724",
+  "version": "1.15.0",
+  "buildTimestamp": "2026-12-19T09:31:23.855Z",
+  "gitCommit": "15c8ed0a37c8d1e30d147cd2dc478d21e3f74720",
   "gitBranch": "main",
-  "buildNumber": 1797667739
+  "buildNumber": 1797672684
 }
