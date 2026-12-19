@@ -287,7 +287,15 @@ export function showToast(message, type = 'info', duration = 5000, silent = fals
   function dismiss(){ if (timer) clearTimeout(timer); toast.style.animation='toast-out .35s forwards'; setTimeout(()=>toast.remove(),360);}  
 }
 
-export async function displayData(data){
+let _displayQueue = Promise.resolve();
+// Serialize renders: concurrent calls (cache + network on first load) would create two charts on the same canvas
+export function displayData(data){
+  const run = _displayQueue.then(() => _displayDataImpl(data));
+  _displayQueue = run.catch(() => {});
+  return run;
+}
+
+async function _displayDataImpl(data){
   if (!data || !data.daily || !data.hourly) return;
   try {
     const { current } = data;
