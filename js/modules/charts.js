@@ -210,15 +210,68 @@ export const xAxisAnchorLabelsPlugin = {
   }
 };
 
-// Plugin icone alba/tramonto
+const moonInfoByChart = new Map();
+export function setChartMoonInfo(target, info) {
+  if (info) moonInfoByChart.set(target, info);
+  else moonInfoByChart.delete(target);
+}
+
+function isNearEventHour(hour, eventHour) {
+  return Number.isFinite(eventHour) && Math.abs(hour - eventHour) < 1;
+}
+
+function moonTooltipRows(target, hour) {
+  const moon = moonInfoByChart.get(target);
+  if (!moon) return '';
+
+  const rows = [];
+  if (isNearEventHour(hour, moon.riseHour)) rows.push(['wi wi-moonrise', `Alba: ${moon.rise}`]);
+  if (isNearEventHour(hour, moon.setHour)) rows.push(['wi wi-moonset', `Tramonto: ${moon.set}`]);
+  if (rows.length) rows.push([moon.iconClass, `${moon.label} (${moon.illumination}%)`]);
+  return rows.map(([icon, text]) =>
+    `<div style="display:flex; align-items:center; gap:4px; line-height:1.2;"><i class="${icon}" aria-hidden="true"></i><span>${text}</span></div>`
+  ).join('');
+}
+
+function renderHourlyTooltip(tip, html, chart, tooltip) {
+  const hour = parseFloat(tooltip.dataPoints?.[0]?.label);
+  const moonRows = moonTooltipRows(chart.canvas.id, hour);
+  tip.innerHTML = html + moonRows + '</div></div>';
+
+  const rect = chart.canvas.getBoundingClientRect();
+  const left = rect.left + window.scrollX + tooltip.caretX + 10;
+  let top = rect.top + window.scrollY + tooltip.caretY - 10;
+  tip.style.transitionProperty = moonRows ? 'opacity' : '';
+  if (moonRows) {
+    // Keep the taller tooltip from adding a scrollbar and shifting the chart.
+    const viewportBottom = window.scrollY + document.documentElement.clientHeight;
+    top = Math.min(top, Math.max(window.scrollY, viewportBottom - tip.offsetHeight));
+  }
+  tip.style.left = `${Math.min(left, document.body.getBoundingClientRect().width - 260)}px`;
+  tip.style.top = `${top}px`;
+  tip.style.opacity = '1';
+}
+
+// Plugin icone alba/tramonto (sole e luna)
 export const sunriseSunsetPlugin = {
-  id: 'sunriseSunset', afterDraw(chart, a, opts) {
-    if (!opts || !opts.sunrise || !opts.sunset) return;
+  id: 'sunriseSunset',
+  beforeDestroy(chart) {
+    clearTimeout(chart._tooltipTimeout);
+    document.getElementById(`chartjs-tooltip-${chart.canvas.id}`)?.remove();
+  },
+  afterDraw(chart, a, opts) {
     const xScale = chart.scales.x; if (!xScale) return;
     const { ctx, chartArea } = chart; ctx.save();
-    const sr = timeStringToHours(opts.sunrise); const ss = timeStringToHours(opts.sunset);
-    if (sr !== null) drawSunIcon(ctx, xScale, chartArea, sr, 'sunrise');
-    if (ss !== null) drawSunIcon(ctx, xScale, chartArea, ss, 'sunset');
+    const moon = moonInfoByChart.get(chart.canvas?.id);
+    if (moon) {
+      if (typeof moon.riseHour === 'number') drawSunIcon(ctx, xScale, chartArea, moon.riseHour, 'moonrise');
+      if (typeof moon.setHour === 'number') drawSunIcon(ctx, xScale, chartArea, moon.setHour, 'moonset');
+    }
+    if (opts && opts.sunrise && opts.sunset) {
+      const sr = timeStringToHours(opts.sunrise); const ss = timeStringToHours(opts.sunset);
+      if (sr !== null) drawSunIcon(ctx, xScale, chartArea, sr, 'sunrise');
+      if (ss !== null) drawSunIcon(ctx, xScale, chartArea, ss, 'sunset');
+    }
     ctx.restore();
   }
 };
@@ -543,23 +596,33 @@ function formatDaylightHours(decimalHours) {
     return `${decimalHours.toFixed(1)}h`;
   }
 }
+const RISE_SET_ICON_SIZE = 16;
+const RISE_SET_GLYPHS = {
+  sunrise: { glyph: '\uf051', color: '#dd8f11ff' },
+  sunset: { glyph: '\uf052', color: '#ff3b30' },
+  moonrise: { glyph: '\uf0c9', color: '#555555' },
+  moonset: { glyph: '\uf0ca', color: '#555555' }
+};
+function getRiseSetIconPosition(xScale, area, hour) {
+  if (!xScale || !area || !Number.isFinite(hour)) return null;
+  const x = xScale.getPixelForValue(hour);
+  return x >= area.left && x <= area.right ? { x, y: area.bottom - 6 } : null;
+}
+
 function drawSunIcon(ctx, xScale, area, h, type) {
-  const x = xScale.getPixelForValue(h);
-  if (x < area.left || x > area.right) return;
-  // Real glyph characters (not double-escaped) so canvas renders icon instead of literal code
-  const glyph = type === 'sunrise' ? '\uf051' : '\uf052';
+  const position = getRiseSetIconPosition(xScale, area, h);
+  if (!position) return;
+  const { x, y } = position;
+  const { glyph, color } = RISE_SET_GLYPHS[type];
   ctx.save();
-  // Font-face dichiara font-family: 'weathericons' (minuscolo). Riduciamo dimensione.
-  ctx.font = '16px weathericons';
+  ctx.font = `${RISE_SET_ICON_SIZE}px weathericons`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = type === 'sunrise' ? '#dd8f11ff' : '#ff3b30';
-  // Posizioniamo più in basso (sovrapposto alla linea dell'asse X)
-  const y = area.bottom - 6; //  +/- sposta leggermente
+  ctx.fillStyle = color;
   try { ctx.fillText(glyph, x, y); }
   catch { // Fallback: small triangle if font not ready
     ctx.beginPath();
-    if (type === 'sunrise') { ctx.moveTo(x, y + 4); ctx.lineTo(x - 5, y + 10); ctx.lineTo(x + 5, y + 10); } else { ctx.moveTo(x, y + 10); ctx.lineTo(x - 5, y + 4); ctx.lineTo(x + 5, y + 4); } ctx.closePath(); ctx.fill();
+    if (type === 'sunrise' || type === 'moonrise') { ctx.moveTo(x, y + 4); ctx.lineTo(x - 5, y + 10); ctx.lineTo(x + 5, y + 10); } else { ctx.moveTo(x, y + 10); ctx.lineTo(x - 5, y + 4); ctx.lineTo(x + 5, y + 4); } ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
@@ -864,7 +927,49 @@ export async function buildChart(target, probabilityData, precipitationData, sun
   // Add showers/snowfall warning plugin if data is available
   if (showersData && snowfallData) plugins.push(showersSnowfallWarningPlugin);
   plugins.push(xAxisAnchorLabelsPlugin);
-  chartInstances[target] = new Chart(el, { plugins, data: { labels: [...Array(24).keys()].map(h => `${h}:00`.padStart(5, '0')), datasets: [{ label: 'Probabilità (%)', type: 'line', fill: true, tension: 0.4, backgroundColor: 'rgba(52,152,219,0.30)', borderColor: 'rgb(41,128,185)', borderWidth: 2, data: probabilityData, pointBackgroundColor: 'rgb(41,128,185)', pointRadius: 0, pointHoverRadius: 4, yAxisID: 'y' }, { label: 'Precipitazione (mm/h)', type: 'bar', backgroundColor: precipColors, borderColor: precipColors, borderWidth: 1, data: precipitationData, yAxisID: 'y1', order: 2 }] }, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 800, easing: 'easeOutQuart', x: false, y: { from: 500 } }, layout: { padding: 2 }, onHover: (e, a, chart) => { if (isTouchDevice() && a.length) { if (chart._tooltipTimeout) clearTimeout(chart._tooltipTimeout); chart._tooltipTimeout = setTimeout(() => { chart.tooltip.setActiveElements([], { x: 0, y: 0 }); chart.setActiveElements([]); chart.update('none'); }, 3000); } }, scales: { y: { min: 0, max: 100, position: 'left', grid: { drawOnChartArea: true, color: 'rgba(200,200,200,0.2)', drawTicks: false }, ticks: { display: false } }, y1: { min: 0, max: maxPrecip, position: 'right', grid: { drawOnChartArea: false, drawTicks: false }, ticks: { display: false } }, x: { grid: { display: false }, ticks: { display: false, maxRotation: 0, minRotation: 0, autoSkip: true, maxTicksLimit: 6, color: '#7f8c8d' } } }, plugins: { currentHourLine: { color: '#27ae60', overlayColor: 'rgba(128,128,128,0.18)' }, sunriseSunset: { sunrise: sunriseTime, sunset: sunsetTime }, showersSnowfallWarning: { showers: showersData || [], snowfall: snowfallData || [] }, legend: { display: false }, tooltip: { enabled: false, external: ({ chart, tooltip }) => { let tip = document.getElementById('chartjs-tooltip-' + target); if (!tip) { tip = document.createElement('div'); tip.id = 'chartjs-tooltip-' + target; Object.assign(tip.style, { position: 'absolute', pointerEvents: 'none', transition: 'all .08s ease', zIndex: 30 }); document.body.appendChild(tip); } if (!tooltip || tooltip.opacity === 0) { tip.style.opacity = 0; return; } const rows = []; if (tooltip.dataPoints?.length) { const dp = tooltip.dataPoints[0]; const idx = dp.dataIndex; const prob = Math.round(dp.parsed.y); const ds2 = chart.data.datasets[1]; let mm = 0; if (ds2 && ds2.data && ds2.data[idx] != null) mm = ds2.data[idx]; const precipStr = mm < 1 && mm > 0 ? mm.toFixed(1) : Math.round(mm); rows.push({ k: 'rain', t: `Pioggia: ${precipStr}mm (${prob}%)` }); if (sunriseTime && sunsetTime) { const hour = parseFloat(dp.label.split(':')[0]); const sr = timeStringToHours(sunriseTime); const ss = timeStringToHours(sunsetTime); if (sr && ss) { const daylight = ss - sr; if (Math.abs(hour - sr) < 1) rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` }); else if (Math.abs(hour - ss) < 1) rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` }); } } } const title = tooltip.title?.[0] ? `Ore ${tooltip.title[0]}` : ''; let html = `<div style=\"font:12px 'Helvetica Neue',Arial; color:#ecf0f1; background:rgba(44,62,80,0.92); padding:6px 8px; border-radius:6px; box-shadow:0 2px 4px rgba(0,0,0,.35); max-width:240px;\">`; if (title) html += `<div style=\\"font-weight:600; margin-bottom:4px;\\">${title}</div>`; html += '<div style=\"display:flex; flex-direction:column; gap:2px;\">'; rows.forEach(r => { let icon = ''; if (r.k === 'rain') icon = '<i class=\"wi wi-umbrella\" style=\"margin-right:4px; color:#3498db;\"></i>'; else if (r.k === 'sunrise') icon = '<i class=\"wi wi-sunrise\" style=\"margin-right:4px; color:#f39c12;\"></i>'; else if (r.k === 'sunset') icon = '<i class=\"wi wi-sunset\" style=\"margin-right:4px; color:#ff3b30;\"></i>'; html += `<div style=\\"display:flex; align-items:center; font-size:12px; line-height:1.2;\\">${icon}<span>${r.t}</span></div>`; }); html += '</div></div>'; tip.innerHTML = html; const rect = chart.canvas.getBoundingClientRect(); const bodyRect = document.body.getBoundingClientRect(); const left = rect.left + window.pageXOffset + tooltip.caretX + 10; const top = rect.top + window.pageYOffset + tooltip.caretY - 10; tip.style.left = Math.min(left, bodyRect.width - 260) + 'px'; tip.style.top = top + 'px'; tip.style.opacity = 1; } } }, interaction: { mode: 'index', intersect: false } } });
+  chartInstances[target] = new Chart(el, { plugins, data: { labels: [...Array(24).keys()].map(h => `${h}:00`.padStart(5, '0')), datasets: [{ label: 'Probabilità (%)', type: 'line', fill: true, tension: 0.4, backgroundColor: 'rgba(52,152,219,0.30)', borderColor: 'rgb(41,128,185)', borderWidth: 2, data: probabilityData, pointBackgroundColor: 'rgb(41,128,185)', pointRadius: 0, pointHoverRadius: 4, yAxisID: 'y' }, { label: 'Precipitazione (mm/h)', type: 'bar', backgroundColor: precipColors, borderColor: precipColors, borderWidth: 1, data: precipitationData, yAxisID: 'y1', order: 2 }] }, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 800, easing: 'easeOutQuart', x: false, y: { from: 500 } }, layout: { padding: 2 }, onHover: (e, a, chart) => { if (isTouchDevice() && a.length) { if (chart._tooltipTimeout) clearTimeout(chart._tooltipTimeout); chart._tooltipTimeout = setTimeout(() => { chart.tooltip.setActiveElements([], { x: 0, y: 0 }); chart.setActiveElements([]); chart.update('none'); }, 3000); } }, scales: { y: { min: 0, max: 100, position: 'left', grid: { drawOnChartArea: true, color: 'rgba(200,200,200,0.2)', drawTicks: false }, ticks: { display: false } }, y1: { min: 0, max: maxPrecip, position: 'right', grid: { drawOnChartArea: false, drawTicks: false }, ticks: { display: false } }, x: { grid: { display: false }, ticks: { display: false, maxRotation: 0, minRotation: 0, autoSkip: true, maxTicksLimit: 6, color: '#7f8c8d' } } }, plugins: { currentHourLine: { color: '#27ae60', overlayColor: 'rgba(128,128,128,0.18)' }, sunriseSunset: { sunrise: sunriseTime, sunset: sunsetTime }, showersSnowfallWarning: { showers: showersData || [], snowfall: snowfallData || [] }, legend: { display: false }, tooltip: { enabled: false, external: ({ chart, tooltip }) => {
+    let tip = document.getElementById('chartjs-tooltip-' + target);
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.id = 'chartjs-tooltip-' + target;
+      Object.assign(tip.style, { position: 'absolute', pointerEvents: 'none', transition: 'all .08s ease', zIndex: 30 });
+      document.body.appendChild(tip);
+    }
+    if (!tooltip || tooltip.opacity === 0) {
+      tip.style.opacity = 0;
+      return;
+    }
+    const rows = [];
+    if (tooltip.dataPoints?.length) {
+      const dp = tooltip.dataPoints[0];
+      const prob = Math.round(dp.parsed.y);
+      const mm = chart.data.datasets[1]?.data?.[dp.dataIndex] ?? 0;
+      const precipStr = mm < 1 && mm > 0 ? mm.toFixed(1) : Math.round(mm);
+      rows.push({ k: 'rain', t: `Pioggia: ${precipStr}mm (${prob}%)` });
+      if (sunriseTime && sunsetTime) {
+        const hour = parseFloat(dp.label.split(':')[0]);
+        const sr = timeStringToHours(sunriseTime);
+        const ss = timeStringToHours(sunsetTime);
+        if (sr && ss) {
+          const daylight = ss - sr;
+          if (isNearEventHour(hour, sr)) rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` });
+          else if (isNearEventHour(hour, ss)) rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` });
+        }
+      }
+    }
+    const title = tooltip.title?.[0] ? `Ore ${tooltip.title[0]}` : '';
+    let html = `<div style="font:12px 'Helvetica Neue',Arial; color:#ecf0f1; background:rgba(44,62,80,0.92); padding:6px 8px; border-radius:6px; box-shadow:0 2px 4px rgba(0,0,0,.35); max-width:240px;">`;
+    if (title) html += `<div style="font-weight:600; margin-bottom:4px;">${title}</div>`;
+    html += '<div style="display:flex; flex-direction:column; gap:2px;">';
+    rows.forEach(r => {
+      let icon = '';
+      if (r.k === 'rain') icon = '<i class="wi wi-umbrella" style="margin-right:4px; color:#3498db;"></i>';
+      else if (r.k === 'sunrise') icon = '<i class="wi wi-sunrise" style="margin-right:4px; color:#f39c12;"></i>';
+      else if (r.k === 'sunset') icon = '<i class="wi wi-sunset" style="margin-right:4px; color:#ff3b30;"></i>';
+      html += `<div style="display:flex; align-items:center; font-size:12px; line-height:1.2;">${icon}<span>${r.t}</span></div>`;
+    });
+    renderHourlyTooltip(tip, html, chart, tooltip);
+  } } }, interaction: { mode: 'index', intersect: false } } });
   // Force redraw once fonts are ready (prevents seeing raw unicode if font loads late)
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(() => { try { chartInstances[target].update(); } catch { } });
@@ -1109,8 +1214,8 @@ export async function buildTemperatureChart(target, temperatureData, apparentTem
                 const ss = timeStringToHours(sunsetTime); 
                 if (sr && ss) { 
                   const daylight = ss - sr; 
-                  if (Math.abs(hour - sr) < 1) rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` }); 
-                  else if (Math.abs(hour - ss) < 1) rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` }); 
+                  if (isNearEventHour(hour, sr)) rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` });
+                  else if (isNearEventHour(hour, ss)) rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` });
                 } 
               } 
             } 
@@ -1127,15 +1232,7 @@ export async function buildTemperatureChart(target, temperatureData, apparentTem
               else if (r.k === 'sunset') icon = '<i class="wi wi-sunset" style="margin-right:4px; color:#ff3b30;"></i>'; 
               html += `<div style="display:flex; align-items:center; font-size:12px; line-height:1.2;">${icon}<span>${r.t}</span></div>`; 
             }); 
-            html += '</div></div>'; 
-            tip.innerHTML = html; 
-            const rect = chart.canvas.getBoundingClientRect(); 
-            const bodyRect = document.body.getBoundingClientRect(); 
-            const left = rect.left + window.pageXOffset + tooltip.caretX + 10; 
-            const top = rect.top + window.pageYOffset + tooltip.caretY - 10; 
-            tip.style.left = Math.min(left, bodyRect.width - 260) + 'px'; 
-            tip.style.top = top + 'px'; 
-            tip.style.opacity = 1; 
+            renderHourlyTooltip(tip, html, chart, tooltip);
           } 
         } 
       }, 
@@ -1288,9 +1385,9 @@ export async function buildWindChart(target, windSpeedData, windDirectionData, s
                 const ss = timeStringToHours(sunsetTime);
                 if (sr && ss) {
                   const daylight = ss - sr;
-                  if (Math.abs(hour - sr) < 1) {
+                  if (isNearEventHour(hour, sr)) {
                     rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` });
-                  } else if (Math.abs(hour - ss) < 1) {
+                  } else if (isNearEventHour(hour, ss)) {
                     rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` });
                   }
                 }
@@ -1314,21 +1411,7 @@ export async function buildWindChart(target, windSpeedData, windDirectionData, s
 
               html += `<div style="display:flex; align-items:center; font-size:12px; line-height:1.2;">${icon}<span>${r.t}</span></div>`;
             });
-            html += '</div></div>';
-
-            tip.innerHTML = html;
-
-            const rect = chart.canvas.getBoundingClientRect();
-            const bodyRect = document.body.getBoundingClientRect();
-            const left = rect.left + window.pageXOffset + tooltip.caretX + 10;
-            const top = rect.top + window.pageYOffset + tooltip.caretY - 10;
-
-            // Defensive check - ensure tip still exists and has a parent before setting final styles
-            if (tip && tip.parentNode) {
-              tip.style.left = Math.min(left, bodyRect.width - 260) + 'px';
-              tip.style.top = top + 'px';
-              tip.style.opacity = 1;
-            }
+            if (tip.parentNode) renderHourlyTooltip(tip, html, chart, tooltip);
           }
         }
       },
@@ -1563,8 +1646,8 @@ export async function buildPressureChart(target, pressureData, sunriseTime = nul
                   const ss = timeStringToHours(sunsetTime);
                   if (sr && ss) {
                     const daylight = ss - sr;
-                    if (Math.abs(hour - sr) < 1) rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` });
-                    else if (Math.abs(hour - ss) < 1) rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` });
+                    if (isNearEventHour(hour, sr)) rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` });
+                    else if (isNearEventHour(hour, ss)) rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` });
                   }
                 }
               }
@@ -1587,17 +1670,7 @@ export async function buildPressureChart(target, pressureData, sunriseTime = nul
               else if (r.k === 'sunset') icon = '<i class="wi wi-sunset" style="margin-right:4px; color:#ff3b30;"></i>';
               html += `<div style="display:flex; align-items:center; font-size:12px; line-height:1.2;">${icon}<span>${r.t}</span></div>`;
             });
-            html += '</div></div>';
-
-            tip.innerHTML = html;
-
-            const rect = chart.canvas.getBoundingClientRect();
-            const bodyRect = document.body.getBoundingClientRect();
-            const left = rect.left + window.pageXOffset + tooltip.caretX + 10;
-            const top = rect.top + window.pageYOffset + tooltip.caretY - 10;
-            tip.style.left = Math.min(left, bodyRect.width - 260) + 'px';
-            tip.style.top = top + 'px';
-            tip.style.opacity = 1;
+            renderHourlyTooltip(tip, html, chart, tooltip);
           }
         }
       },
@@ -1858,9 +1931,9 @@ export async function buildAirQualityChart(target, eaqiData, uvData = null, sunr
                 const ss = timeStringToHours(sunsetTime);
                 if (sr && ss) {
                   const daylight = ss - sr;
-                  if (Math.abs(hour - sr) < 1) {
+                  if (isNearEventHour(hour, sr)) {
                     rows.push({ k: 'sunrise', t: `Alba: ${formatTime(sunriseTime)} (${formatDaylightHours(daylight)} di luce)` });
-                  } else if (Math.abs(hour - ss) < 1) {
+                  } else if (isNearEventHour(hour, ss)) {
                     rows.push({ k: 'sunset', t: `Tramonto: ${formatTime(sunsetTime)} (${formatDaylightHours(daylight)} di luce)` });
                   }
                 }
@@ -1880,18 +1953,7 @@ export async function buildAirQualityChart(target, eaqiData, uvData = null, sunr
               else if (r.k === 'sunset') icon = '<i class="wi wi-sunset" style="margin-right:4px; color:#ff3b30;"></i>';
               html += `<div style="display:flex; align-items:center; font-size:12px; line-height:1.2;">${icon}<span>${r.t}</span></div>`;
             });
-            html += '</div></div>';
-
-            tip.innerHTML = html;
-
-            const rect = chart.canvas.getBoundingClientRect();
-            const bodyRect = document.body.getBoundingClientRect();
-            const left = rect.left + window.pageXOffset + tooltip.caretX + 10;
-            const top = rect.top + window.pageYOffset + tooltip.caretY - 10;
-
-            tip.style.left = Math.min(left, bodyRect.width - 260) + 'px';
-            tip.style.top = top + 'px';
-            tip.style.opacity = 1;
+            renderHourlyTooltip(tip, html, chart, tooltip);
           }
         }
       }

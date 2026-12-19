@@ -72,6 +72,7 @@ Optional file `data-precipitations.json` (actuals):
 - [FR-001]: The App MUST display a current conditions card (temperature, rain mm, pressure, humidity, wind speed and direction icon, weather icon with tooltip).
 - [FR-002]: The App MUST display three day cards (Today/Tomorrow/Day After) with date, max/min temperatures, daily precipitation probability (%), daily precipitation sum (mm), and a day icon with tooltip.
 - [FR-003]: The App MUST render one chart per day, and all charts MUST share a global mode and switch together via navigation dots or swipe.
+- [FR-004]: In every chart mode, the hourly tooltip MUST show a lunar event time only if the selected hour is less than one hour from that event, matching the sunrise/sunset rule. When the tooltip shows a lunar event, it MUST also show the day's phase icon and label below the event, with the illuminated percentage in parentheses. The chart MUST draw moonrise (`wi-moonrise`) and moonset (`wi-moonset`) markers on the x‑axis at local times in the `data.json` timezone. Values MUST be computed client-side from `latitude`/`longitude` without a network request. A missing event MUST NOT appear in the chart tooltip or on the chart.
 - [FR-010]: Chart mode “Precipitation” MUST show precipitation probability (%) as a line and precipitation (mm/h) as bars; include sunrise/sunset markers and a current‑hour line on Today.
 - [FR-011]: Chart mode “Temperature” MUST show temperature and apparent temperature as lines; MAY include humidity bars; MUST include sunrise/sunset markers and a current‑hour line on Today; SHOULD render cloud‑coverage icons every 3h.
 - [FR-012]: Chart mode “Wind” MUST show wind speed as bars and draw per‑hour wind direction arrows; include sunrise/sunset markers and a current‑hour line on Today.
@@ -180,6 +181,14 @@ Custom Chart.js Plugins (options objects):
 - `updateWeatherIcons(weatherData)`, `addWeatherIconTooltip(el, code)`, `showApparentTemperatureTooltip(el, value)`.
 - Emits toasts via `showToast(message, type?:'info'|'success'|'error', duration?:ms)` and updates version, A11Y labels.
 
+1. `js/modules/moon.js` (Moon computations)
+
+- [API-008]: The module MUST compute moon data locally without network access.
+
+- `getMoonPhase(ms:number): {phase:number, fraction:number}` — phase 0..1 (0 new, 0.5 full), illuminated fraction 0..1.
+- `getMoonRiseSet(startMs:number, lat:number, lon:number): {rise:number|null, set:number|null}` — UTC timestamps within the 24h following `startMs`.
+- `getMoonInfo(dateStr:'YYYY-MM-DD', lat, lon, timeZone): {iconClass, label, illumination, rise:'HH:MM'|'--:--', set:'HH:MM'|'--:--', riseHour:number|null, setHour:number|null}` — `ui.js` passes the result to `setChartMoonInfo(chartId, info)` in `charts.js` for lunar event and phase tooltip rows and `sunriseSunsetPlugin` markers. Passing `null` clears lunar data for that chart.
+
 1. UX helpers
 
 - [UX-001]: `navigation-dots.js` and `gesture-handler.js` MUST keep all three charts in sync to the same `CHART_MODES` value.
@@ -188,7 +197,7 @@ Custom Chart.js Plugins (options objects):
 
 ## Service Worker Requirements
 
-- [SW-001]: Cache name MUST be versioned via constant `CACHE_NAME` in `service-worker.js` (currently `piove-a-zagarolo-cache-v39`); bumping it MUST trigger a fresh install.
+- [SW-001]: Cache name MUST be versioned via constant `CACHE_NAME` in `service-worker.js` (currently `piove-a-zagarolo-cache-v46`); bumping it MUST trigger a fresh install.
 - [SW-002]: On install, the SW MUST pre‑cache the app shell (`urlsToCache`) including `data.json`, `data-precipitations.json`, fonts, and vendor JS/CSS.
 - Fetch strategy requirements:
   - [SW-003]: Navigations MUST use network‑first with cache fallback to `./` or `index.html`.

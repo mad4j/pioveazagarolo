@@ -545,6 +545,8 @@ body {
 
 .rain-info {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: .25rem;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 0rem;
@@ -562,6 +564,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  margin-left: auto;
   min-width: 4.8rem;
   flex-direction: row-reverse; /* icona ombrello a destra dello stack */
 }

@@ -1,12 +1,28 @@
 import { DAY_CONFIGS, ARIA_LABEL_DAY, dayFormatter, $, chartModes, CHART_MODES } from './constants.js';
 import { getRainIconClass, getWeatherDescription } from './icons.js';
-import { buildChart, getDaySlice, calculateUnifiedPressureScale, calculateUnifiedTemperatureScale } from './charts.js';
+import { buildChart, getDaySlice, calculateUnifiedPressureScale, calculateUnifiedTemperatureScale, setChartMoonInfo } from './charts.js';
 import { updateAirQualityDisplay } from './air-quality.js';
 import { buildAppropriateChart } from './chart-toggle.js';
 import { setupNavigationDots, syncNavigationDotsWithChartMode } from './navigation-dots.js';
 import { setupSwipeGestures } from './gesture-handler.js';
+import { getMoonInfo } from './moon.js';
 
 export function formatDate(dateString){ return dayFormatter.format(new Date(dateString)); }
+
+function updateChartMoonInfo(chartId, dateStr, data) {
+  let moon = null;
+  if (!dateStr || !Number.isFinite(data.latitude) || !Number.isFinite(data.longitude)) {
+    console.warn('Dati lunari non disponibili:', chartId);
+  } else {
+    try {
+      moon = getMoonInfo(dateStr, data.latitude, data.longitude, data.timezone || 'UTC');
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+      console.warn('Dati lunari non disponibili:', chartId, e);
+    }
+  }
+  setChartMoonInfo(chartId, moon);
+}
 
 // Debounce state for weather icon tooltip
 let _lastWeatherTooltip = { target: null, ts: 0 };
@@ -372,6 +388,7 @@ async function _displayDataImpl(data){
       }
       const mmEl = $(`${cfg.key}-mm`); if (mmEl) { const v = daily.precipitation_sum[i]; mmEl.textContent = `${v===0 ? '0' : v.toFixed(1)} mm`; }
       const dateEl = $(`${cfg.key}-date`); if (dateEl) dateEl.textContent = formatDate(daily.time[i]);
+      updateChartMoonInfo(cfg.chartId, daily.time[i], data);
       updateCardClass(cfg.cardId, daily.precipitation_probability_max[i]);
       let probSlice = getDaySlice(hourly.precipitation_probability, i);
       let precipSlice = getDaySlice(hourly.precipitation, i);
